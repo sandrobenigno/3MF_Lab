@@ -3,18 +3,28 @@ import { parse3MFBufferAsync } from './threemfParser.js';
 import { buildSingleStlBytes, bundleObjectsToZip, sanitizeFileName, triggerBrowserDownload } from './zipBundler.js';
 import { createSample3MFBuffer } from './sampleGenerator.js';
 import { Viewport3D } from './viewport3d.js';
+import { MetadataTreeView } from './metadataTree.js';
 
 const state = {
-  model: null, // { fileName, unit, unitScale, rootGroup, objects, totalTriangles }
+  model: null, // { fileName, unit, unitScale, rootGroup, objects, totalTriangles, metadata }
   selectedId: null,
   searchQuery: '',
   format: 'binary', // 'binary' | 'ascii'
   gridVisible: true,
+  metaCollapsed: false,
   isLoading: false,
   isExporting: false,
 };
 
 const dom = {
+  workspaceMain: document.getElementById('workspace-main'),
+  btnToggleMetaPanel: document.getElementById('btn-toggle-meta-panel'),
+  btnCollapseMetaPane: document.getElementById('btn-collapse-meta-pane'),
+  btnExpandMetaPane: document.getElementById('btn-expand-meta-pane'),
+  btnMetaExpand: document.getElementById('btn-meta-expand'),
+  btnMetaCollapse: document.getElementById('btn-meta-collapse'),
+  metaSearch: document.getElementById('meta-search'),
+  metadataTree: document.getElementById('metadata-tree'),
   fileInput: document.getElementById('file-input'),
   btnOpenFile: document.getElementById('btn-open-file'),
   btnLoadSample: document.getElementById('btn-load-sample'),
@@ -95,12 +105,23 @@ function updateExportButton() {
       : t('export.downloadZipEmpty');
 }
 
+const metadataTree = new MetadataTreeView(dom.metadataTree);
+
+function setMetadataCollapsed(collapsed) {
+  state.metaCollapsed = collapsed;
+  dom.workspaceMain.classList.toggle('meta-collapsed', collapsed);
+  dom.btnToggleMetaPanel.classList.toggle('active', !collapsed);
+}
+
 function updateControlsAvailability() {
   const hasModel = Boolean(state.model && state.model.objects.length > 0);
   dom.objectSearch.disabled = !hasModel;
   dom.btnSelectAll.disabled = !hasModel;
   dom.btnSelectNone.disabled = !hasModel;
   dom.btnToggleAllVis.disabled = !hasModel;
+  dom.metaSearch.disabled = !hasModel;
+  dom.btnMetaExpand.disabled = !hasModel;
+  dom.btnMetaCollapse.disabled = !hasModel;
   updateExportButton();
 }
 
@@ -318,6 +339,9 @@ async function load3MFArrayBuffer(arrayBuffer, fileName, { alreadyShowingOverlay
     state.selectedId = null;
     state.searchQuery = '';
     dom.objectSearch.value = '';
+    dom.metaSearch.value = '';
+    metadataTree.setSearchQuery('');
+    metadataTree.setData(parsed.metadata?.tree || []);
 
     viewport.setModel(parsed.rootGroup, parsed.unitScale);
     dom.emptyDropzone.classList.add('hidden');
@@ -446,6 +470,7 @@ function setupEventListeners() {
         b.classList.toggle('active', b.dataset.lang === getLanguage())
       );
       renderObjectList();
+      metadataTree.render();
       updateExportButton();
       if (state.model) {
         setStatus(t('status.loaded', { name: state.model.fileName, count: state.model.objects.length }), 'ready');
@@ -521,6 +546,14 @@ function setupEventListeners() {
       );
     });
   });
+
+  // Metadata left panel controls
+  dom.btnToggleMetaPanel.addEventListener('click', () => setMetadataCollapsed(!state.metaCollapsed));
+  dom.btnCollapseMetaPane.addEventListener('click', () => setMetadataCollapsed(true));
+  dom.btnExpandMetaPane.addEventListener('click', () => setMetadataCollapsed(false));
+  dom.btnMetaExpand.addEventListener('click', () => metadataTree.expandAll());
+  dom.btnMetaCollapse.addEventListener('click', () => metadataTree.collapseAll());
+  dom.metaSearch.addEventListener('input', () => metadataTree.setSearchQuery(dom.metaSearch.value));
 
   // Download ZIP
   dom.btnDownloadZip.addEventListener('click', handleDownloadZip);

@@ -24,8 +24,12 @@ function makeBoxMeshXml(w, d, h) {
   const vXml = vertices
     .map(([x, y, z]) => `          <vertex x="${x}" y="${y}" z="${z}" />`)
     .join('\n');
+  const paintCodes = [null, null, '4', '8', '0C', '8'];
   const tXml = triangles
-    .map(([v1, v2, v3]) => `          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`)
+    .map(([v1, v2, v3], idx) => {
+      const pc = paintCodes[idx] ? ` paint_color="${paintCodes[idx]}"` : '';
+      return `          <triangle v1="${v1}" v2="${v2}" v3="${v3}"${pc} />`;
+    })
     .join('\n');
   return { vXml, tXml };
 }
@@ -65,8 +69,12 @@ function makePrismMeshXml(sides, radius, height) {
   const vXml = vertices
     .map(([x, y, z]) => `          <vertex x="${x}" y="${y}" z="${z}" />`)
     .join('\n');
+  const paintCodes = [null, null, '4', '8', '0C', '8'];
   const tXml = triangles
-    .map(([v1, v2, v3]) => `          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`)
+    .map(([v1, v2, v3], idx) => {
+      const pc = paintCodes[idx] ? ` paint_color="${paintCodes[idx]}"` : '';
+      return `          <triangle v1="${v1}" v2="${v2}" v3="${v3}"${pc} />`;
+    })
     .join('\n');
   return { vXml, tXml };
 }
@@ -90,8 +98,12 @@ function makePyramidMeshXml(baseSize, height) {
   const vXml = vertices
     .map(([x, y, z]) => `          <vertex x="${x}" y="${y}" z="${z}" />`)
     .join('\n');
+  const paintCodes = [null, null, '4', '8', '0C', '8'];
   const tXml = triangles
-    .map(([v1, v2, v3]) => `          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`)
+    .map(([v1, v2, v3], idx) => {
+      const pc = paintCodes[idx] ? ` paint_color="${paintCodes[idx]}"` : '';
+      return `          <triangle v1="${v1}" v2="${v2}" v3="${v3}"${pc} />`;
+    })
     .join('\n');
   return { vXml, tXml };
 }
@@ -117,6 +129,10 @@ export function createSample3MFBuffer() {
 
   const modelXml = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <metadata name="Title">SGI Workstation Calibration Assembly</metadata>
+  <metadata name="Designer">Antigravity 3MF Lab</metadata>
+  <metadata name="Application">BambuStudio-01.10.01.50</metadata>
+  <metadata name="CreationDate">2026-12-03</metadata>
   <resources>
     <basematerials id="1">
       <base name="SGI Indigo" displaycolor="#465094FF" />
@@ -161,10 +177,74 @@ ${pyramid.tXml}
   </build>
 </model>`;
 
+  const sliceInfoXml = `<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <header>
+    <header_item key="X-BBL-Client-Version" value="01.10.01.50"/>
+  </header>
+  <plate>
+    <metadata key="index" value="1"/>
+    <metadata key="printer_model_id" value="Bambu Lab X1 Carbon"/>
+    <metadata key="nozzle_diameters" value="0.4"/>
+    <metadata key="prediction" value="2745"/>
+    <metadata key="weight" value="18.42"/>
+    <metadata key="length" value="6.15"/>
+    <object identify_id="2" name="Base_Plate" skipped="false"/>
+    <object identify_id="3" name="Hex_Pillar" skipped="false"/>
+    <object identify_id="4" name="SGI_Prism" skipped="false"/>
+    <filament id="1" type="PLA" color="#465094" used_m="3.40" used_g="10.20"/>
+    <filament id="2" type="PLA" color="#2A6E7C" used_m="1.85" used_g="5.52"/>
+    <filament id="3" type="PETG" color="#C86432" used_m="0.90" used_g="2.70"/>
+  </plate>
+</config>`;
+
+  const projectSettingsJson = JSON.stringify({
+    from: 'BambuStudio',
+    printer_model: 'Bambu Lab X1 Carbon',
+    nozzle_diameter: ['0.4'],
+    curr_bed_type: 'Textured PEI Plate',
+    layer_height: '0.2',
+    initial_layer_print_height: '0.2',
+    wall_loops: '3',
+    top_shell_layers: '4',
+    bottom_shell_layers: '3',
+    sparse_infill_density: '15%',
+    sparse_infill_pattern: 'gyroid',
+    enable_support: '0',
+    brim_type: 'auto_brim',
+    outer_wall_speed: '200',
+    inner_wall_speed: '300',
+    sparse_infill_speed: '270',
+    filament_colour: ['#465094', '#2A6E7C', '#C86432'],
+    filament_type: ['PLA', 'PLA', 'PETG'],
+    filament_vendor: ['Bambu Lab', 'Bambu Lab', 'Generic'],
+    nozzle_temperature: ['220', '220', '255'],
+    textured_plate_temp: ['55', '55', '70'],
+  }, null, 2);
+
+  const modelSettingsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <object id="2">
+    <metadata key="name" value="Base_Plate"/>
+    <metadata key="extruder" value="1"/>
+  </object>
+  <object id="3">
+    <metadata key="name" value="Hex_Pillar"/>
+    <metadata key="extruder" value="2"/>
+  </object>
+  <object id="4">
+    <metadata key="name" value="SGI_Prism"/>
+    <metadata key="extruder" value="3"/>
+  </object>
+</config>`;
+
   const zipBytes = zipSync({
     '[Content_Types].xml': strToU8(contentTypesXml),
     '_rels/.rels': strToU8(relsXml),
     '3D/3dmodel.model': strToU8(modelXml),
+    'Metadata/slice_info.config': strToU8(sliceInfoXml),
+    'Metadata/project_settings.config': strToU8(projectSettingsJson),
+    'Metadata/model_settings.config': strToU8(modelSettingsXml),
   });
 
   return zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength);

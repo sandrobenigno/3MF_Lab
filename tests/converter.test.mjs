@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { unzipSync, strFromU8 } from '../vendor/three/libs/fflate.module.js';
+import { unzipSync, zipSync, strFromU8, strToU8 } from '../vendor/three/libs/fflate.module.js';
 import { exportObjectToBinarySTL, exportObjectToAsciiSTL } from '../js/stlExporter.js';
 import { sanitizeFileName, resolveUniqueStlName, bundleObjectsToZip } from '../js/zipBundler.js';
 import { createSample3MFBuffer } from '../js/sampleGenerator.js';
+import { extract3MFMetadata } from '../js/metadataExtractor.js';
+import { decodePaintColorSlot, resolveMulticolorMaterials } from '../js/colorResolver.js';
 
 test('exportObjectToBinarySTL produces valid 84 + 50*N binary STL and preserves intact coordinates', () => {
   const geom = new THREE.BoxGeometry(10, 20, 30);
@@ -108,4 +110,121 @@ test('createSample3MFBuffer generates a valid multi-object 3MF archive', () => {
   assert.ok(xml.includes('name="Base_Plate"'));
   assert.ok(xml.includes('name="Hex_Pillar"'));
   assert.ok(xml.includes('name="SGI_Prism"'));
+  assert.ok(xml.includes('paint_color="0C"'));
+});
+
+test('extract3MFMetadata extracts slicer settings, filaments, plates, and hierarchical tree', () => {
+  const buffer = createSample3MFBuffer();
+  const meta = extract3MFMetadata(buffer, 'sample.3mf');
+
+  assert.equal(meta.unit, 'millimeter');
+  assert.equal(meta.slicer, 'BambuStudio');
+  assert.equal(meta.summary.estimatedTime, '45m 45s');
+  assert.equal(meta.summary.totalWeightG, '18.42 g');
+  assert.equal(meta.filaments.length, 3);
+  assert.equal(meta.filaments[0].color, '#465094');
+  assert.equal(meta.filaments[2].type, 'PETG');
+  assert.equal(meta.plates.length, 1);
+  assert.equal(meta.modelMetadata.Title, 'SGI Workstation Calibration Assembly');
+  assert.ok(meta.slicerGroups.quality.some((p) => p.key === 'layer_height' && p.value === '0.2'));
+  assert.ok(meta.tree.some((n) => n.id === 'sec-filaments' && n.children.length === 3));
+});
+
+test('decodePaintColorSlot and resolveMulticolorMaterials apply per-triangle vertex colors', () => {
+  assert.equal(decodePaintColorSlot('4'), 1);
+  assert.equal(decodePaintColorSlot('8'), 2);
+  assert.equal(decodePaintColorSlot('0C'), 3);
+  assert.equal(decodePaintColorSlot('1C'), 4);
+  assert.equal(decodePaintColorSlot('2C'), 5);
+
+  const buffer = createSample3MFBuffer();
+  const meta = extract3MFMetadata(buffer, 'sample.3mf');
+
+  // Create a mock 6-triangle mesh named SGI_Prism (matching the 6 triangles in sampleGenerator)
+  const positions = new Float32Array(6 * 3 * 3);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mesh = new THREE.Mesh(geom, new THREE.MeshPhongMaterial({ color: 0xffffff }));
+  mesh.name = 'SGI_Prism';
+
+  const rootGroup = new THREE.Group();
+  rootGroup.add(mesh);
+  const objects = [{ index: 2, name: 'SGI_Prism', meshes: [mesh], color: '#ffffff' }];
+
+  resolveMulticolorMaterials(rootGroup, objects, meta);
+
+  assert.equal(objects[0].isMulticolor, true);
+  assert.equal(mesh.material.vertexColors, true);
+  const colorAttr = mesh.geometry.getAttribute('color');
+  assert.ok(colorAttr);
+  assert.equal(colorAttr.count, 18); // 6 triangles * 3 vertices
+});
+
+test('resolveMulticolorMaterials resolves Production Extension components with identical triangle counts without collision', () => {
+  const obj1Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources>
+    <object id="1" type="model">
+      <mesh>
+        <vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><vertex x="1" y="1" z="0"/></vertices>
+        <triangles><triangle v1="0" v2="1" v3="2" paint_color="4"/><triangle v1="1" v2="3" v3="2" paint_color="4"/></triangles>
+      </mesh>
+    </object>
+  </resources>
+</model>`;
+  const obj2Xml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources>
+    <object id="1" type="model">
+      <mesh>
+        <vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><vertex x="1" y="1" z="0"/></vertices>
+        <triangles><triangle v1="0" v2="1" v3="2" paint_color="8"/><triangle v1="1" v2="3" v3="2" paint_color="8"/></triangles>
+      </mesh>
+    </object>
+  </resources>
+</model>`;
+  const mainXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">
+  <resources>
+    <object id="10" type="model"><components><component p:path="/3D/Objects/obj1.model" objectid="1"/></components></object>
+    <object id="11" type="model"><components><component p:path="/3D/Objects/obj2.model" objectid="1"/></components></object>
+  </resources>
+  <build>
+    <item objectid="10"/>
+    <item objectid="11"/>
+  </build>
+</model>`;
+
+  const files = {
+    '3D/3dmodel.model': strToU8(mainXml),
+    '3D/Objects/obj1.model': strToU8(obj1Xml),
+    '3D/Objects/obj2.model': strToU8(obj2Xml),
+  };
+  const metadata = {
+    filaments: [{ slot: 1, color: '#FF0000' }, { slot: 2, color: '#00FF00' }],
+    modelSettings: { objects: [], extruderByObjectId: new Map(), extruderByObjectName: new Map() },
+    files,
+  };
+
+  const mkMesh = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * 3 * 3), 3));
+    return new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0xffffff }));
+  };
+
+  const m0 = mkMesh();
+  const m1 = mkMesh();
+  const rootGroup = new THREE.Group();
+  rootGroup.add(m0, m1);
+
+  resolveMulticolorMaterials(rootGroup, [
+    { index: 0, name: 'object_01', meshes: [m0], color: '#ffffff' },
+    { index: 1, name: 'object_02', meshes: [m1], color: '#ffffff' },
+  ], metadata);
+
+  // m0 must be Red (#FF0000: r=1, g=0), m1 must be Green (#00FF00: r=0, g=1)
+  const c0 = m0.geometry.getAttribute('color');
+  const c1 = m1.geometry.getAttribute('color');
+  assert.ok(c0.getX(0) > 0.9 && c0.getY(0) < 0.1, 'Object 0 should be painted Red (Slot 1)');
+  assert.ok(c1.getY(0) > 0.9 && c1.getX(0) < 0.1, 'Object 1 should be painted Green (Slot 2)');
 });

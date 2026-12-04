@@ -1,58 +1,7 @@
 import * as THREE from 'three';
 import { ThreeMFLoader } from 'three/loaders/3MFLoader.js';
-import { unzipSync, strFromU8 } from '../vendor/three/libs/fflate.module.js';
-
-const UNIT_TO_MM = {
-  millimeter: 1,
-  centimeter: 10,
-  meter: 1000,
-  inch: 25.4,
-  foot: 304.8,
-  micron: 0.001,
-};
-
-/**
- * Extracts unit and optional slicer object names from the raw .3mf ZIP archive.
- */
-function inspect3MFArchive(arrayBuffer) {
-  let unit = 'millimeter';
-  const slicerNames = [];
-
-  try {
-    const files = unzipSync(new Uint8Array(arrayBuffer));
-    const modelEntry = Object.keys(files).find((k) =>
-      k.toLowerCase().endsWith('.model') && k.toLowerCase().includes('3dmodel')
-    ) || Object.keys(files).find((k) => k.toLowerCase().endsWith('.model'));
-
-    if (modelEntry) {
-      const xmlText = strFromU8(files[modelEntry]);
-      const unitMatch = xmlText.match(/<model\b[^>]*\bunit\s*=\s*["']([^"']+)["']/i);
-      if (unitMatch && UNIT_TO_MM[unitMatch[1].toLowerCase()]) {
-        unit = unitMatch[1].toLowerCase();
-      }
-    }
-
-    // Bambu Studio / OrcaSlicer / PrusaSlicer store friendly names in Metadata/model_settings.config
-    const settingsKey = Object.keys(files).find(
-      (k) => k.toLowerCase() === 'metadata/model_settings.config'
-    );
-    if (settingsKey) {
-      const cfgText = strFromU8(files[settingsKey]);
-      const nameMatches = cfgText.matchAll(/<metadata\s+key=["']name["']\s+value=["']([^"']+)["']/gi);
-      for (const m of nameMatches) {
-        if (m[1]) slicerNames.push(m[1].trim());
-      }
-    }
-  } catch {
-    // Non-fatal: fallback to millimeter and ThreeMFLoader names
-  }
-
-  return {
-    unit,
-    unitScale: UNIT_TO_MM[unit] ?? 1,
-    slicerNames,
-  };
-}
+import { extract3MFMetadata } from './metadataExtractor.js';
+import { resolveMulticolorMaterials } from './colorResolver.js';
 
 /**
  * Counts triangles in a BufferGeometry.
@@ -179,7 +128,8 @@ function yieldToUI() {
  * @param {string} fileName
  */
 export function parse3MFBuffer(arrayBuffer, fileName = 'model.3mf') {
-  const { unit, unitScale, slicerNames } = inspect3MFArchive(arrayBuffer);
+  const metadata = extract3MFMetadata(arrayBuffer, fileName);
+  const { unit, unitScale, modelSettings } = metadata;
 
   const loader = new ThreeMFLoader();
   const rootGroup = loader.parse(arrayBuffer);
@@ -189,9 +139,12 @@ export function parse3MFBuffer(arrayBuffer, fileName = 'model.3mf') {
   const objects = [];
 
   rawNodes.forEach((node, index) => {
-    const obj = buildExtractedObject(node, index, unitScale, slicerNames);
+    const obj = buildExtractedObject(node, index, unitScale, modelSettings.slicerNames);
     if (obj) objects.push(obj);
   });
+
+  resolveMulticolorMaterials(rootGroup, objects, metadata);
+  delete metadata.files;
 
   const totalTriangles = objects.reduce((acc, o) => acc + o.triangles, 0);
 
@@ -202,6 +155,7 @@ export function parse3MFBuffer(arrayBuffer, fileName = 'model.3mf') {
     rootGroup,
     objects,
     totalTriangles,
+    metadata,
   };
 }
 
@@ -212,7 +166,8 @@ export async function parse3MFBufferAsync(arrayBuffer, fileName = 'model.3mf', o
   if (onProgress) onProgress({ stage: 'unpacking', percent: 30 });
   await yieldToUI();
 
-  const { unit, unitScale, slicerNames } = inspect3MFArchive(arrayBuffer);
+  const metadata = extract3MFMetadata(arrayBuffer, fileName);
+  const { unit, unitScale, modelSettings } = metadata;
 
   if (onProgress) onProgress({ stage: 'parsing', percent: 48 });
   await yieldToUI();
@@ -225,7 +180,7 @@ export async function parse3MFBufferAsync(arrayBuffer, fileName = 'model.3mf', o
   const objects = [];
 
   for (let i = 0; i < rawNodes.length; i++) {
-    const obj = buildExtractedObject(rawNodes[i], i, unitScale, slicerNames);
+    const obj = buildExtractedObject(rawNodes[i], i, unitScale, modelSettings.slicerNames);
     if (obj) objects.push(obj);
 
     if (onProgress && (i % 5 === 0 || i === rawNodes.length - 1)) {
@@ -234,6 +189,9 @@ export async function parse3MFBufferAsync(arrayBuffer, fileName = 'model.3mf', o
       await yieldToUI();
     }
   }
+
+  resolveMulticolorMaterials(rootGroup, objects, metadata);
+  delete metadata.files;
 
   const totalTriangles = objects.reduce((acc, o) => acc + o.triangles, 0);
 
@@ -244,5 +202,6 @@ export async function parse3MFBufferAsync(arrayBuffer, fileName = 'model.3mf', o
     rootGroup,
     objects,
     totalTriangles,
+    metadata,
   };
 }

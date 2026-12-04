@@ -49,6 +49,10 @@
           <span data-i18n="action.loadSample">Carregar Exemplo</span>
         </button>
 
+        <button id="btn-toggle-meta-panel" class="motif-btn active" type="button">
+          <span data-i18n="meta.togglePanel">Metadados</span>
+        </button>
+
         <div class="motif-separator" aria-hidden="true"></div>
 
         <div class="lang-switch bevel-sunken" role="group" aria-label="Language">
@@ -58,9 +62,45 @@
       </div>
     </header>
 
-    <!-- Main Split Workspace -->
-    <main class="workspace-main">
-      <!-- Left: WebGL Viewport Panel -->
+    <!-- Main 3-Column Split Workspace -->
+    <main class="workspace-main" id="workspace-main">
+      <!-- Left: Collapsible Metadata & Slicer Tree Inspector -->
+      <aside class="metadata-pane bevel-raised" id="metadata-pane">
+        <div class="metadata-expanded-content">
+          <div class="sidebar-header">
+            <div class="sidebar-title-row">
+              <h2 class="panel-title" data-i18n="meta.title">Metadados &amp; Slicer</h2>
+              <div class="meta-header-btns">
+                <button type="button" id="btn-meta-expand" class="motif-btn motif-btn-sm" title="Expandir tudo" disabled>+</button>
+                <button type="button" id="btn-meta-collapse" class="motif-btn motif-btn-sm" title="Recolher tudo" disabled>−</button>
+                <button type="button" id="btn-collapse-meta-pane" class="motif-btn motif-btn-sm" title="Recolher painel">«</button>
+              </div>
+            </div>
+            <div class="search-row">
+              <input
+                type="text"
+                id="meta-search"
+                class="motif-input bevel-sunken"
+                data-i18n-placeholder="meta.searchPlaceholder"
+                placeholder="Filtrar parâmetros..."
+                disabled
+              />
+            </div>
+          </div>
+          <div class="metadata-tree-well bevel-sunken" id="metadata-tree">
+            <div class="object-list-empty" data-i18n="meta.empty">
+              Carregue um .3mf para inspecionar metadados.
+            </div>
+          </div>
+        </div>
+
+        <div class="metadata-collapsed-rail">
+          <button type="button" id="btn-expand-meta-pane" class="motif-btn motif-btn-sm" title="Expandir metadados">»</button>
+          <span class="rail-label" data-i18n="meta.title">METADADOS</span>
+        </div>
+      </aside>
+
+      <!-- Center: WebGL Viewport Panel -->
       <section class="viewport-pane bevel-raised">
         <!-- Viewport Toolbar -->
         <div class="viewport-toolbar">
