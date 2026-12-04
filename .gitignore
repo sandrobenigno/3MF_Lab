@@ -1,0 +1,23 @@
+# Dependencies (vendor/ is intentionally tracked for zero-build offline use)
+node_modules/
+
+# Logs & debug
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local test / export outputs
+*.zip
+*.stl
+*.3mf
+tmp/
+dist/
+coverage/

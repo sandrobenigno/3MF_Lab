@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3MF → STL Workstation</title>
+  <link rel="stylesheet" href="./css/motif-theme.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/controls/OrbitControls.js": "./vendor/three/controls/OrbitControls.js",
+        "three/loaders/3MFLoader.js": "./vendor/three/loaders/3MFLoader.js",
+        "fflate": "./vendor/three/libs/fflate.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="workstation-shell">
+    <!-- Top Motif Menubar / Header -->
+    <header class="motif-header bevel-raised">
+      <div class="brand-cluster">
+        <div class="sgi-cube-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2Z" />
+            <path d="M12 22V12" />
+            <path d="M20.66 7L12 12L3.34 7" />
+          </svg>
+        </div>
+        <div class="brand-titles">
+          <span class="brand-name">3MF → STL</span>
+          <span class="brand-subtitle" data-i18n="app.subtitle">WORKSTATION CONVERTER</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <input type="file" id="file-input" accept=".3mf" hidden />
+        <button id="btn-open-file" class="motif-btn motif-btn-primary" type="button">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M1.5 2A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h13a1.5 1.5 0 0 0 1.5-1.5V5.5A1.5 1.5 0 0 0 14.5 4H7.707l-1.353-1.354A.5.5 0 0 0 6 2.5H1.5z"/>
+          </svg>
+          <span data-i18n="action.openFile">Abrir .3mf</span>
+        </button>
+        <button id="btn-load-sample" class="motif-btn" type="button">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M8 1l6.5 3.75v6.5L8 15l-6.5-3.75v-6.5L8 1zm0 1.44L2.75 5.47 8 8.5l5.25-3.03L8 2.44z"/>
+          </svg>
+          <span data-i18n="action.loadSample">Carregar Exemplo</span>
+        </button>
+
+        <div class="motif-separator" aria-hidden="true"></div>
+
+        <div class="lang-switch bevel-sunken" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="pt-BR">PT-BR</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace-main">
+      <!-- Left: WebGL Viewport Panel -->
+      <section class="viewport-pane bevel-raised">
+        <!-- Viewport Toolbar -->
+        <div class="viewport-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label" data-i18n="viewport.camera">CÂMERA:</span>
+            <button type="button" class="motif-btn motif-btn-sm" data-cam="iso" data-i18n="cam.iso">Iso</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-cam="top" data-i18n="cam.top">Topo</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-cam="front" data-i18n="cam.front">Frente</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-cam="right" data-i18n="cam.right">Direita</button>
+            <button type="button" class="motif-btn motif-btn-sm" id="btn-fit-all" data-i18n="cam.fitAll">Enquadrar</button>
+          </div>
+
+          <div class="toolbar-group">
+            <span class="toolbar-label" data-i18n="viewport.shading">MODO:</span>
+            <button type="button" class="motif-btn motif-btn-sm active" data-shading="original" data-i18n="shading.original">Original</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-shading="solid" data-i18n="shading.solid">Sólido</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-shading="wireframe" data-i18n="shading.wireframe">Wireframe</button>
+            <button type="button" class="motif-btn motif-btn-sm" data-shading="xray" data-i18n="shading.xray">Raio-X</button>
+            <div class="motif-separator-sm" aria-hidden="true"></div>
+            <button type="button" class="motif-btn motif-btn-sm active" id="btn-toggle-grid" data-i18n="viewport.grid">Grade</button>
+          </div>
+        </div>
+
+        <!-- Sunken WebGL Frame -->
+        <div class="viewport-well bevel-sunken" id="viewport-container">
+          <canvas id="webgl-canvas"></canvas>
+
+          <!-- File Badge Overlay -->
+          <div id="viewport-hud" class="viewport-hud hidden">
+            <span class="hud-led" aria-hidden="true"></span>
+            <span id="hud-filename" class="mono"></span>
+          </div>
+
+          <!-- Empty State / Dropzone Card -->
+          <div id="empty-dropzone" class="empty-dropzone">
+            <div class="motif-dialog bevel-raised">
+              <div class="motif-dialog-titlebar">
+                <span data-i18n="dropzone.titlebar">CARREGAR MODELO 3MF</span>
+              </div>
+              <div class="motif-dialog-body">
+                <div class="dropzone-icon">
+                  <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M24 6L40 15V33L24 42L8 33V15L24 6Z" />
+                    <path d="M24 42V24" />
+                    <path d="M40 15L24 24L8 15" />
+                  </svg>
+                </div>
+                <h1 class="dropzone-heading" data-i18n="dropzone.heading">Arraste seu arquivo .3mf aqui</h1>
+                <p class="dropzone-desc" data-i18n="dropzone.desc">
+                  Extraia objetos multi-parte em WebGL e exporte cada peça como STL intacto em um único arquivo ZIP. Processamento 100% local no navegador.
+                </p>
+                <div class="dropzone-actions">
+                  <button type="button" id="btn-dropzone-open" class="motif-btn motif-btn-teal" data-i18n="dropzone.selectBtn">Selecionar Arquivo .3mf</button>
+                  <button type="button" id="btn-dropzone-sample" class="motif-btn" data-i18n="action.loadSample">Carregar Exemplo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Drag Overlay -->
+          <div id="drag-overlay" class="drag-overlay hidden">
+            <div class="drag-overlay-box bevel-raised">
+              <span data-i18n="dropzone.release">Solte o arquivo .3mf para carregar</span>
+            </div>
+          </div>
+
+          <!-- Loading Progress Overlay -->
+          <div id="loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+            <div class="motif-dialog loading-dialog bevel-raised">
+              <div class="motif-dialog-titlebar">
+                <span data-i18n="loading.titlebar">PROCESSANDO MODELO 3MF</span>
+              </div>
+              <div class="loading-dialog-body">
+                <div class="loading-meta-row mono">
+                  <span id="loading-filename" class="loading-filename"></span>
+                  <span id="loading-percent">0%</span>
+                </div>
+                <div class="loading-progress-wrap bevel-sunken">
+                  <div id="loading-progress-bar" class="progress-bar is-animated"></div>
+                </div>
+                <div id="loading-stage" class="loading-stage" data-i18n="status.loading">Lendo e extraindo arquivo .3mf...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Motif Object Inspector & Export Sidebar -->
+      <aside class="sidebar-pane bevel-raised">
+        <div class="sidebar-header">
+          <div class="sidebar-title-row">
+            <h2 class="panel-title" data-i18n="sidebar.objects">Objetos Extraídos</h2>
+            <span id="object-count-badge" class="count-pill bevel-sunken mono">0</span>
+          </div>
+
+          <div class="search-row">
+            <input
+              type="text"
+              id="object-search"
+              class="motif-input bevel-sunken"
+              data-i18n-placeholder="sidebar.searchPlaceholder"
+              placeholder="Filtrar objetos..."
+              disabled
+            />
+          </div>
+
+          <div class="bulk-actions">
+            <button type="button" id="btn-select-all" class="motif-btn motif-btn-sm" data-i18n="sidebar.selectAll" disabled>Marcar todos</button>
+            <button type="button" id="btn-select-none" class="motif-btn motif-btn-sm" data-i18n="sidebar.selectNone" disabled>Desmarcar</button>
+            <button type="button" id="btn-toggle-all-vis" class="motif-btn motif-btn-sm" data-i18n="sidebar.toggleVis" disabled>Mostrar/Ocultar</button>
+          </div>
+        </div>
+
+        <!-- Sunken Scrollable List -->
+        <div class="object-list-well bevel-sunken" id="object-list">
+          <div class="object-list-empty" data-i18n="sidebar.empty">
+            Nenhum arquivo .3mf carregado.
+          </div>
+        </div>
+
+        <!-- Export Controls -->
+        <div class="export-panel bevel-ridge">
+          <div class="export-row">
+            <span class="export-label" data-i18n="export.format">Formato STL:</span>
+            <div class="format-toggle bevel-sunken" role="group">
+              <button type="button" class="format-btn active" data-format="binary" data-i18n="export.binary">Binário</button>
+              <button type="button" class="format-btn" data-format="ascii">ASCII</button>
+            </div>
+          </div>
+
+          <p class="export-note" data-i18n="export.intactNote">
+            Exportação na íntegra: preserva coordenadas, escala (mm) e orientação originais sem mesclar peças.
+          </p>
+
+          <div id="export-progress-wrap" class="progress-wrap bevel-sunken hidden">
+            <div id="export-progress-bar" class="progress-bar"></div>
+          </div>
+
+          <button type="button" id="btn-download-zip" class="motif-btn motif-btn-teal motif-btn-lg" disabled>
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <path d="M8.5 1.5a.5.5 0 0 0-1 0v7.793L5.354 7.146a.5.5 0 1 0-.708.708l3 3a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 9.293V1.5z"/>
+              <path d="M2 12.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
+            </svg>
+            <span id="btn-download-zip-label" data-i18n="export.downloadZipEmpty">Baixar ZIP</span>
+          </button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom SGI/Motif Status Bar -->
+    <footer class="motif-statusbar bevel-raised">
+      <div class="status-cell bevel-sunken status-main">
+        <span class="status-led" id="status-led"></span>
+        <span id="status-text" data-i18n="status.ready">Pronto. Aguardando arquivo .3mf.</span>
+      </div>
+      <div class="status-cell bevel-sunken mono" id="status-stats">0 obj | 0 tri</div>
+      <div class="status-cell bevel-sunken mono" id="status-unit">UNIT: mm</div>
+    </footer>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

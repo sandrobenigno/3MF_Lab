@@ -1,0 +1,160 @@
+const STORAGE_KEY = '3mf_stl_lang';
+
+export const DICTIONARY = {
+  'pt-BR': {
+    'app.subtitle': 'ESTAÇÃO DE CONVERSÃO',
+    'action.openFile': 'Abrir .3mf',
+    'action.loadSample': 'Carregar Exemplo',
+    'viewport.camera': 'CÂMERA:',
+    'viewport.shading': 'MODO:',
+    'viewport.grid': 'Grade',
+    'cam.iso': 'Iso',
+    'cam.top': 'Topo',
+    'cam.front': 'Frente',
+    'cam.right': 'Direita',
+    'cam.fitAll': 'Enquadrar',
+    'shading.original': 'Original',
+    'shading.solid': 'Sólido',
+    'shading.wireframe': 'Wireframe',
+    'shading.xray': 'Raio-X',
+    'dropzone.titlebar': 'CARREGAR MODELO 3MF',
+    'dropzone.heading': 'Arraste seu arquivo .3mf aqui',
+    'dropzone.desc': 'Extraia objetos multi-parte em WebGL e exporte cada peça como STL intacto em um único arquivo ZIP. Processamento 100% local no navegador.',
+    'dropzone.selectBtn': 'Selecionar Arquivo .3mf',
+    'dropzone.release': 'Solte o arquivo .3mf para carregar',
+    'sidebar.objects': 'Objetos Extraídos',
+    'sidebar.searchPlaceholder': 'Filtrar objetos...',
+    'sidebar.selectAll': 'Marcar todos',
+    'sidebar.selectNone': 'Desmarcar',
+    'sidebar.toggleVis': 'Mostrar/Ocultar',
+    'sidebar.empty': 'Nenhum arquivo .3mf carregado.',
+    'sidebar.noMatch': 'Nenhum objeto corresponde ao filtro.',
+    'export.format': 'Formato STL:',
+    'export.binary': 'Binário',
+    'export.intactNote': 'Exportação na íntegra: preserva coordenadas, escala (mm) e orientação originais sem mesclar peças.',
+    'export.downloadZipEmpty': 'Baixar ZIP',
+    'export.downloadZipCount': 'Baixar ZIP ({count} STL)',
+    'status.ready': 'Pronto. Aguardando arquivo .3mf.',
+    'status.loading': 'Lendo e extraindo arquivo .3mf...',
+    'loading.titlebar': 'PROCESSANDO MODELO 3MF',
+    'loading.reading': 'Lendo arquivo do disco ({loaded} / {total})...',
+    'loading.unpacking': 'Descompactando pacote .3mf e metadados...',
+    'loading.parsing': 'Interpretando geometrias 3MF (pode levar alguns segundos)...',
+    'loading.measuring': 'Extraindo objetos ({current}/{total})...',
+    'loading.scene': 'Preparando cena WebGL...',
+    'status.loaded': 'Modelo "{name}" carregado: {count} objeto(s).',
+    'status.exporting': 'Gerando {current}/{total}: {name}...',
+    'status.exportedZip': 'ZIP gerado com sucesso ({count} arquivo(s) STL).',
+    'status.exportedSingle': 'STL "{name}" baixado.',
+    'status.errorInvalid': 'Erro: selecione um arquivo .3mf válido.',
+    'status.errorParse': 'Falha ao processar o arquivo .3mf: {msg}',
+    'item.tri': 'tri',
+    'item.show': 'Mostrar',
+    'item.hide': 'Ocultar',
+    'item.focus': 'Focar',
+    'item.downloadStl': 'Baixar .stl',
+    'item.includeZip': 'Incluir no ZIP',
+    'sample.filename': 'exemplo_multiobjeto.3mf',
+  },
+  en: {
+    'app.subtitle': 'WORKSTATION CONVERTER',
+    'action.openFile': 'Open .3mf',
+    'action.loadSample': 'Load Sample',
+    'viewport.camera': 'CAMERA:',
+    'viewport.shading': 'MODE:',
+    'viewport.grid': 'Grid',
+    'cam.iso': 'Iso',
+    'cam.top': 'Top',
+    'cam.front': 'Front',
+    'cam.right': 'Right',
+    'cam.fitAll': 'Fit All',
+    'shading.original': 'Original',
+    'shading.solid': 'Solid',
+    'shading.wireframe': 'Wireframe',
+    'shading.xray': 'X-Ray',
+    'dropzone.titlebar': 'LOAD 3MF MODEL',
+    'dropzone.heading': 'Drop your .3mf file here',
+    'dropzone.desc': 'Inspect multi-part objects in WebGL and export each part as an intact STL inside a single ZIP archive. 100% local in-browser processing.',
+    'dropzone.selectBtn': 'Select .3mf File',
+    'dropzone.release': 'Release .3mf file to load',
+    'sidebar.objects': 'Extracted Objects',
+    'sidebar.searchPlaceholder': 'Filter objects...',
+    'sidebar.selectAll': 'Select All',
+    'sidebar.selectNone': 'Unselect',
+    'sidebar.toggleVis': 'Show/Hide',
+    'sidebar.empty': 'No .3mf file loaded.',
+    'sidebar.noMatch': 'No objects match the filter.',
+    'export.format': 'STL Format:',
+    'export.binary': 'Binary',
+    'export.intactNote': 'Intact export: preserves original coordinates, scale (mm), and orientation without merging parts.',
+    'export.downloadZipEmpty': 'Download ZIP',
+    'export.downloadZipCount': 'Download ZIP ({count} STL)',
+    'status.ready': 'Ready. Waiting for a .3mf file.',
+    'status.loading': 'Reading and extracting .3mf file...',
+    'loading.titlebar': 'PROCESSING 3MF MODEL',
+    'loading.reading': 'Reading file from disk ({loaded} / {total})...',
+    'loading.unpacking': 'Unpacking .3mf archive and metadata...',
+    'loading.parsing': 'Parsing 3MF geometries (this may take a moment)...',
+    'loading.measuring': 'Extracting objects ({current}/{total})...',
+    'loading.scene': 'Preparing WebGL scene...',
+    'status.loaded': 'Loaded "{name}": {count} object(s).',
+    'status.exporting': 'Generating {current}/{total}: {name}...',
+    'status.exportedZip': 'ZIP generated successfully ({count} STL file(s)).',
+    'status.exportedSingle': 'Downloaded STL "{name}".',
+    'status.errorInvalid': 'Error: please select a valid .3mf file.',
+    'status.errorParse': 'Failed to parse .3mf file: {msg}',
+    'item.tri': 'tri',
+    'item.show': 'Show',
+    'item.hide': 'Hide',
+    'item.focus': 'Focus',
+    'item.downloadStl': 'Download .stl',
+    'item.includeZip': 'Include in ZIP',
+    'sample.filename': 'sample_multipart.3mf',
+  },
+};
+
+let currentLang = (() => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === 'en' ? 'en' : 'pt-BR';
+  } catch {
+    return 'pt-BR';
+  }
+})();
+
+export function getLanguage() {
+  return currentLang;
+}
+
+export function setLanguage(lang) {
+  currentLang = lang === 'en' ? 'en' : 'pt-BR';
+  try {
+    localStorage.setItem(STORAGE_KEY, currentLang);
+  } catch {
+    // ignore storage restrictions
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = currentLang;
+    applyTranslations(document);
+  }
+}
+
+export function t(key, params = {}) {
+  const table = DICTIONARY[currentLang] || DICTIONARY['pt-BR'];
+  let text = table[key] ?? DICTIONARY['pt-BR'][key] ?? key;
+  for (const [k, v] of Object.entries(params)) {
+    text = text.replaceAll(`{${k}}`, String(v));
+  }
+  return text;
+}
+
+export function applyTranslations(root = document) {
+  root.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(key);
+  });
+  root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key) el.setAttribute('placeholder', t(key));
+  });
+}
