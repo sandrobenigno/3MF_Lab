@@ -2,7 +2,7 @@ const STORAGE_KEY = '3mf_stl_lang';
 
 export const DICTIONARY = {
   'pt-BR': {
-    'app.subtitle': 'ESTAÇÃO DE CONVERSÃO',
+    'app.subtitle': 'INSPETOR 3MF & CONVERSOR STL',
     'action.openFile': 'Abrir .3mf',
     'action.loadSample': 'Carregar Exemplo',
     'viewport.camera': 'CÂMERA:',
@@ -85,7 +85,7 @@ export const DICTIONARY = {
     'meta.slicerGroup.other': 'Outros Parâmetros',
   },
   en: {
-    'app.subtitle': 'WORKSTATION CONVERTER',
+    'app.subtitle': '3MF INSPECTOR & STL CONVERTER',
     'action.openFile': 'Open .3mf',
     'action.loadSample': 'Load Sample',
     'viewport.camera': 'CAMERA:',
