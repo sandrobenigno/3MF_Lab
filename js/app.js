@@ -113,10 +113,11 @@ function updateExportButton() {
       ? t('export.downloadZipCount', { count: selectedCount })
       : t('export.downloadZipEmpty');
 
-  dom.btnMerge3mf.disabled = selectedCount === 0 || state.isExporting;
+  const mergeCount = state.model.objects.filter((o) => o.mergeSelected).length;
+  dom.btnMerge3mf.disabled = mergeCount === 0 || state.isExporting;
   dom.btnMerge3mfLabel.textContent =
-    selectedCount > 0
-      ? t('export.merge3mfCount', { count: selectedCount })
+    mergeCount > 0
+      ? t('export.merge3mfCount', { count: mergeCount })
       : t('export.merge3mfEmpty');
 }
 
@@ -205,6 +206,12 @@ function renderObjectList() {
     });
 
     topRow.append(checkbox, swatch, nameInput);
+    if (item.isAssembly) {
+      const asmBadge = document.createElement('span');
+      asmBadge.className = 'assembly-badge mono';
+      asmBadge.textContent = t('item.assembly', { count: item.partCount });
+      topRow.appendChild(asmBadge);
+    }
 
     // Meta row: dimensions + triangles + size
     const metaRow = document.createElement('div');
@@ -268,8 +275,26 @@ function renderObjectList() {
       setStatus(t('status.exportedSingle', { name: outName }), 'ready');
     });
 
+    const mergeLabel = document.createElement('label');
+    mergeLabel.className = 'merge-check-label';
+    mergeLabel.title = t('item.mergeHint');
+    mergeLabel.addEventListener('click', (e) => e.stopPropagation());
+
+    const mergeCheck = document.createElement('input');
+    mergeCheck.type = 'checkbox';
+    mergeCheck.className = 'merge-check';
+    mergeCheck.checked = Boolean(item.mergeSelected);
+    mergeCheck.addEventListener('change', () => {
+      item.mergeSelected = mergeCheck.checked;
+      updateExportButton();
+    });
+
+    const mergeSpan = document.createElement('span');
+    mergeSpan.textContent = t('item.merge3mf');
+    mergeLabel.append(mergeCheck, mergeSpan);
+
     btnWrap.append(btnVis, btnFocus, btnSingleStl);
-    actionsRow.append(btnWrap);
+    actionsRow.append(btnWrap, mergeLabel);
 
     card.addEventListener('click', () => {
       selectObject(item.id);
@@ -443,7 +468,7 @@ async function handleDownloadZip() {
 
 async function handleMerge3MF() {
   if (!state.model || state.isExporting) return;
-  const selected = state.model.objects.filter((o) => o.selected);
+  const selected = state.model.objects.filter((o) => o.mergeSelected);
   if (selected.length === 0) return;
 
   state.isExporting = true;

@@ -113,7 +113,10 @@ function buildExtractedObject(node, index, unitScale, slicerNames) {
     dimensionsMm: metrics.dimensionsMm,
     estimatedBinaryBytes: metrics.estimatedBinaryBytes,
     color: extractRepresentativeColor(node),
+    partCount: metrics.meshes.length,
+    isAssembly: metrics.meshes.length > 1,
     selected: true,
+    mergeSelected: false,
     visible: true,
   };
 }
