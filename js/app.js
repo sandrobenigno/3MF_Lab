@@ -1,5 +1,7 @@
 import { getLanguage, setLanguage, t, applyTranslations } from './i18n.js';
 import { parse3MFBufferAsync } from './threemfParser.js';
+import { serializeMetadataToJson, serializeMetadataToXml } from './metadataExtractor.js';
+import { strToU8 } from '../vendor/three/libs/fflate.module.js';
 import { buildSingleStlBytes, bundleObjectsToZip, sanitizeFileName, triggerBrowserDownload } from './zipBundler.js';
 import { createSample3MFBuffer } from './sampleGenerator.js';
 import { Viewport3D } from './viewport3d.js';
@@ -23,6 +25,8 @@ const dom = {
   btnExpandMetaPane: document.getElementById('btn-expand-meta-pane'),
   btnMetaExpand: document.getElementById('btn-meta-expand'),
   btnMetaCollapse: document.getElementById('btn-meta-collapse'),
+  btnExportMetaJson: document.getElementById('btn-export-meta-json'),
+  btnExportMetaXml: document.getElementById('btn-export-meta-xml'),
   metaSearch: document.getElementById('meta-search'),
   metadataTree: document.getElementById('metadata-tree'),
   fileInput: document.getElementById('file-input'),
@@ -122,6 +126,8 @@ function updateControlsAvailability() {
   dom.metaSearch.disabled = !hasModel;
   dom.btnMetaExpand.disabled = !hasModel;
   dom.btnMetaCollapse.disabled = !hasModel;
+  dom.btnExportMetaJson.disabled = !hasModel;
+  dom.btnExportMetaXml.disabled = !hasModel;
   updateExportButton();
 }
 
@@ -554,6 +560,24 @@ function setupEventListeners() {
   dom.btnMetaExpand.addEventListener('click', () => metadataTree.expandAll());
   dom.btnMetaCollapse.addEventListener('click', () => metadataTree.collapseAll());
   dom.metaSearch.addEventListener('input', () => metadataTree.setSearchQuery(dom.metaSearch.value));
+
+  dom.btnExportMetaJson.addEventListener('click', () => {
+    if (!state.model?.metadata) return;
+    const base = sanitizeFileName(state.model.fileName.replace(/\.3mf$/i, ''), 'model');
+    const outName = `${base}_metadata.json`;
+    const jsonText = serializeMetadataToJson(state.model.metadata, t);
+    triggerBrowserDownload(strToU8(jsonText), outName, 'application/json');
+    setStatus(t('status.exportedMeta', { name: outName }), 'ready');
+  });
+
+  dom.btnExportMetaXml.addEventListener('click', () => {
+    if (!state.model?.metadata) return;
+    const base = sanitizeFileName(state.model.fileName.replace(/\.3mf$/i, ''), 'model');
+    const outName = `${base}_metadata.xml`;
+    const xmlText = serializeMetadataToXml(state.model.metadata, t);
+    triggerBrowserDownload(strToU8(xmlText), outName, 'application/xml');
+    setStatus(t('status.exportedMeta', { name: outName }), 'ready');
+  });
 
   // Download ZIP
   dom.btnDownloadZip.addEventListener('click', handleDownloadZip);

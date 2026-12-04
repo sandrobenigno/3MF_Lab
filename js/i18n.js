@@ -83,6 +83,8 @@ export const DICTIONARY = {
     'meta.slicerGroup.speed': 'Velocidades',
     'meta.slicerGroup.filament_temp': 'Filamento & Temperaturas',
     'meta.slicerGroup.other': 'Outros Parâmetros',
+    'meta.exportTree': 'Exportar árvore:',
+    'status.exportedMeta': 'Metadados exportados em "{name}".',
   },
   en: {
     'app.subtitle': '3MF INSPECTOR & STL CONVERTER',
@@ -166,6 +168,8 @@ export const DICTIONARY = {
     'meta.slicerGroup.speed': 'Speeds',
     'meta.slicerGroup.filament_temp': 'Filament & Temps',
     'meta.slicerGroup.other': 'Other Parameters',
+    'meta.exportTree': 'Export tree:',
+    'status.exportedMeta': 'Exported metadata to "{name}".',
   },
 };
 

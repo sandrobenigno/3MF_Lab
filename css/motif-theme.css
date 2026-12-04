@@ -350,6 +350,19 @@ html, body {
   gap: 3px;
 }
 
+.meta-export-bar {
+  padding-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meta-export-btns {
+  display: flex;
+  gap: 4px;
+}
+
 .metadata-tree-well {
   flex: 1;
   min-height: 0;

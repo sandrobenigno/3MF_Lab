@@ -5,7 +5,7 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from '../vendor/three/libs/ffl
 import { exportObjectToBinarySTL, exportObjectToAsciiSTL } from '../js/stlExporter.js';
 import { sanitizeFileName, resolveUniqueStlName, bundleObjectsToZip } from '../js/zipBundler.js';
 import { createSample3MFBuffer } from '../js/sampleGenerator.js';
-import { extract3MFMetadata } from '../js/metadataExtractor.js';
+import { extract3MFMetadata, serializeMetadataToJson, serializeMetadataToXml } from '../js/metadataExtractor.js';
 import { decodePaintColorSlot, resolveMulticolorMaterials } from '../js/colorResolver.js';
 
 test('exportObjectToBinarySTL produces valid 84 + 50*N binary STL and preserves intact coordinates', () => {
@@ -227,4 +227,21 @@ test('resolveMulticolorMaterials resolves Production Extension components with i
   const c1 = m1.geometry.getAttribute('color');
   assert.ok(c0.getX(0) > 0.9 && c0.getY(0) < 0.1, 'Object 0 should be painted Red (Slot 1)');
   assert.ok(c1.getY(0) > 0.9 && c1.getX(0) < 0.1, 'Object 1 should be painted Green (Slot 2)');
+});
+
+test('serializeMetadataToJson and serializeMetadataToXml export complete tree with resolved labels', () => {
+  const buffer = createSample3MFBuffer();
+  const meta = extract3MFMetadata(buffer, 'sample & test.3mf');
+  const mockT = (k) => `tr:${k}`;
+
+  const json = JSON.parse(serializeMetadataToJson(meta, mockT));
+  assert.equal(json.summary.fileName, 'sample & test.3mf');
+  assert.ok(Array.isArray(json.tree) && json.tree.length >= 4);
+  assert.equal(json.tree[0].label, 'tr:meta.sec.summary');
+
+  const xml = serializeMetadataToXml(meta, mockT);
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+  assert.ok(xml.includes('file="sample &amp; test.3mf"'));
+  assert.ok(xml.includes('<group id="sec-summary" label="tr:meta.sec.summary"'));
+  assert.ok(xml.includes('</threemf_metadata>'));
 });

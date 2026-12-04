@@ -520,3 +520,81 @@ function buildMetadataTree({ summary, modelMetadata, filaments, plates, slicerGr
 
   return nodes;
 }
+
+function resolveTreeForExport(nodes, translateFn = (k) => k) {
+  return (nodes || []).map((n) => {
+    const out = {
+      id: n.id,
+      label: n.labelKey ? translateFn(n.labelKey) : (n.label || ''),
+    };
+    if (n.value !== undefined && n.value !== '') out.value = String(n.value);
+    if (n.swatchColor) out.swatchColor = n.swatchColor;
+    if (n.badge !== undefined) out.badge = n.badge;
+    if (n.children && n.children.length > 0) {
+      out.children = resolveTreeForExport(n.children, translateFn);
+    }
+    return out;
+  });
+}
+
+function escapeXml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}
+
+/**
+ * Serializes the full extracted metadata and hierarchical tree to pretty-printed JSON.
+ */
+export function serializeMetadataToJson(metadata, translateFn = (k) => k) {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    summary: metadata.summary,
+    filaments: metadata.filaments,
+    plates: metadata.plates,
+    modelMetadata: metadata.modelMetadata,
+    slicerGroups: metadata.slicerGroups,
+    fileEntries: metadata.fileEntries,
+    tree: resolveTreeForExport(metadata.tree, translateFn),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * Serializes the full extracted metadata tree to well-formed XML.
+ */
+export function serializeMetadataToXml(metadata, translateFn = (k) => k) {
+  const resolvedTree = resolveTreeForExport(metadata.tree, translateFn);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<threemf_metadata file="${escapeXml(metadata.summary?.fileName || '')}" slicer="${escapeXml(metadata.slicer || '')}" unit="${escapeXml(metadata.unit || 'millimeter')}" exportedAt="${escapeXml(new Date().toISOString())}">`,
+    '  <tree>',
+  ];
+
+  function writeNodes(nodes, indent) {
+    for (const node of nodes) {
+      const attrs = [
+        `id="${escapeXml(node.id)}"`,
+        `label="${escapeXml(node.label)}"`,
+      ];
+      if (node.swatchColor) attrs.push(`color="${escapeXml(node.swatchColor)}"`);
+      if (node.badge !== undefined) attrs.push(`count="${escapeXml(node.badge)}"`);
+
+      if (node.children && node.children.length > 0) {
+        if (node.value !== undefined) attrs.push(`value="${escapeXml(node.value)}"`);
+        lines.push(`${indent}<group ${attrs.join(' ')}>`);
+        writeNodes(node.children, `${indent}  `);
+        lines.push(`${indent}</group>`);
+      } else {
+        lines.push(`${indent}<item ${attrs.join(' ')}>${escapeXml(node.value ?? '')}</item>`);
+      }
+    }
+  }
+
+  writeNodes(resolvedTree, '    ');
+  lines.push('  </tree>', '</threemf_metadata>');
+  return lines.join('\n');
+}
