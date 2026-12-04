@@ -275,26 +275,29 @@ function renderObjectList() {
       setStatus(t('status.exportedSingle', { name: outName }), 'ready');
     });
 
-    const mergeLabel = document.createElement('label');
-    mergeLabel.className = 'merge-check-label';
-    mergeLabel.title = t('item.mergeHint');
-    mergeLabel.addEventListener('click', (e) => e.stopPropagation());
-
-    const mergeCheck = document.createElement('input');
-    mergeCheck.type = 'checkbox';
-    mergeCheck.className = 'merge-check';
-    mergeCheck.checked = Boolean(item.mergeSelected);
-    mergeCheck.addEventListener('change', () => {
-      item.mergeSelected = mergeCheck.checked;
-      updateExportButton();
-    });
-
-    const mergeSpan = document.createElement('span');
-    mergeSpan.textContent = t('item.merge3mf');
-    mergeLabel.append(mergeCheck, mergeSpan);
-
     btnWrap.append(btnVis, btnFocus, btnSingleStl);
-    actionsRow.append(btnWrap, mergeLabel);
+    actionsRow.append(btnWrap);
+
+    if (item.isAssembly) {
+      const mergeLabel = document.createElement('label');
+      mergeLabel.className = 'merge-check-label';
+      mergeLabel.title = t('item.mergeHint');
+      mergeLabel.addEventListener('click', (e) => e.stopPropagation());
+
+      const mergeCheck = document.createElement('input');
+      mergeCheck.type = 'checkbox';
+      mergeCheck.className = 'merge-check';
+      mergeCheck.checked = Boolean(item.mergeSelected);
+      mergeCheck.addEventListener('change', () => {
+        item.mergeSelected = mergeCheck.checked;
+        updateExportButton();
+      });
+
+      const mergeSpan = document.createElement('span');
+      mergeSpan.textContent = t('item.merge3mf');
+      mergeLabel.append(mergeCheck, mergeSpan);
+      actionsRow.append(mergeLabel);
+    }
 
     card.addEventListener('click', () => {
       selectObject(item.id);
