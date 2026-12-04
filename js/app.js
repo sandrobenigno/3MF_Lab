@@ -3,6 +3,7 @@ import { parse3MFBufferAsync } from './threemfParser.js';
 import { serializeMetadataToJson, serializeMetadataToXml } from './metadataExtractor.js';
 import { strToU8 } from '../vendor/three/libs/fflate.module.js';
 import { buildSingleStlBytes, bundleObjectsToZip, sanitizeFileName, triggerBrowserDownload } from './zipBundler.js';
+import { mergeObjectsTo3MF } from './threemfMerger.js';
 import { createSample3MFBuffer } from './sampleGenerator.js';
 import { Viewport3D } from './viewport3d.js';
 import { MetadataTreeView } from './metadataTree.js';
@@ -55,6 +56,8 @@ const dom = {
   objectList: document.getElementById('object-list'),
   btnDownloadZip: document.getElementById('btn-download-zip'),
   btnDownloadZipLabel: document.getElementById('btn-download-zip-label'),
+  btnMerge3mf: document.getElementById('btn-merge-3mf'),
+  btnMerge3mfLabel: document.getElementById('btn-merge-3mf-label'),
   progressWrap: document.getElementById('export-progress-wrap'),
   progressBar: document.getElementById('export-progress-bar'),
   statusLed: document.getElementById('status-led'),
@@ -99,6 +102,8 @@ function updateExportButton() {
   if (!state.model) {
     dom.btnDownloadZip.disabled = true;
     dom.btnDownloadZipLabel.textContent = t('export.downloadZipEmpty');
+    dom.btnMerge3mf.disabled = true;
+    dom.btnMerge3mfLabel.textContent = t('export.merge3mfEmpty');
     return;
   }
   const selectedCount = state.model.objects.filter((o) => o.selected).length;
@@ -107,6 +112,12 @@ function updateExportButton() {
     selectedCount > 0
       ? t('export.downloadZipCount', { count: selectedCount })
       : t('export.downloadZipEmpty');
+
+  dom.btnMerge3mf.disabled = selectedCount === 0 || state.isExporting;
+  dom.btnMerge3mfLabel.textContent =
+    selectedCount > 0
+      ? t('export.merge3mfCount', { count: selectedCount })
+      : t('export.merge3mfEmpty');
 }
 
 const metadataTree = new MetadataTreeView(dom.metadataTree);
@@ -430,6 +441,46 @@ async function handleDownloadZip() {
   }
 }
 
+async function handleMerge3MF() {
+  if (!state.model || state.isExporting) return;
+  const selected = state.model.objects.filter((o) => o.selected);
+  if (selected.length === 0) return;
+
+  state.isExporting = true;
+  updateExportButton();
+  dom.progressWrap.classList.remove('hidden');
+  dom.progressBar.style.width = '0%';
+
+  try {
+    const baseName = sanitizeFileName(state.model.fileName.replace(/\.3mf$/i, ''), 'merged');
+    const outName = `${baseName}_merged.3mf`;
+    const bytes = await mergeObjectsTo3MF(selected, {
+      rootGroup: state.model.rootGroup,
+      unitScale: state.model.unitScale,
+      metadata: state.model.metadata,
+      mergedName: selected.length === 1 ? (selected[0].exportName || selected[0].name) : baseName,
+      onProgress: (current, total, name) => {
+        const pct = Math.round((current / total) * 100);
+        dom.progressBar.style.width = `${pct}%`;
+        setStatus(t('status.merging3mf', { current, total, name }), 'busy');
+      },
+    });
+
+    triggerBrowserDownload(bytes, outName, 'model/3mf');
+    setStatus(t('status.merged3mf', { name: outName }), 'ready');
+  } catch (err) {
+    console.error(err);
+    setStatus(t('status.errorParse', { msg: err.message || String(err) }), 'error');
+  } finally {
+    state.isExporting = false;
+    updateExportButton();
+    setTimeout(() => {
+      dom.progressWrap.classList.add('hidden');
+      dom.progressBar.style.width = '0%';
+    }, 600);
+  }
+}
+
 function setupEventListeners() {
   // File open buttons
   dom.btnOpenFile.addEventListener('click', () => dom.fileInput.click());
@@ -579,8 +630,9 @@ function setupEventListeners() {
     setStatus(t('status.exportedMeta', { name: outName }), 'ready');
   });
 
-  // Download ZIP
+  // Download ZIP & Merge 3MF
   dom.btnDownloadZip.addEventListener('click', handleDownloadZip);
+  dom.btnMerge3mf.addEventListener('click', handleMerge3MF);
 }
 
 // Boot

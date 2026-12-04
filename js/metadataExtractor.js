@@ -255,10 +255,12 @@ export function extract3MFMetadata(arrayBuffer, fileName = 'model.3mf') {
   };
 
   // Bambu Studio / OrcaSlicer project_settings.config (JSON)
+  let rawProjectSettingsText = null;
   const projKey = fileEntries.find((f) => f.path.toLowerCase() === 'metadata/project_settings.config')?.path;
   if (projKey) {
     try {
-      const parsed = JSON.parse(strFromU8(files[projKey]));
+      rawProjectSettingsText = strFromU8(files[projKey]);
+      const parsed = JSON.parse(rawProjectSettingsText);
       projectParams = parsed;
       if (parsed.from) detectedSlicer = String(parsed.from);
       else if (parsed.printer_model) detectedSlicer = `Bambu / Orca (${parsed.printer_model})`;
@@ -375,6 +377,7 @@ export function extract3MFMetadata(arrayBuffer, fileName = 'model.3mf') {
     slicerGroups,
     fileEntries,
     files,
+    rawProjectSettingsText,
     tree,
   };
 }

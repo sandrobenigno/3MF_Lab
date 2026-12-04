@@ -43,6 +43,18 @@ export function decodePaintColorSlot(code) {
   return null;
 }
 
+/**
+ * Encodes a 1-based extruder/filament slot index into a Bambu/Orca/Prusa `paint_color` string.
+ */
+export function encodeSlotToPaintColor(slot) {
+  const s = Number(slot);
+  if (!Number.isFinite(s) || s < 1) return null;
+  if (s === 1) return '4';
+  if (s === 2) return '8';
+  const ext = (s - 3).toString(16).toUpperCase();
+  return `${ext}C`;
+}
+
 function normalizeModelPath(p) {
   return String(p || '').replace(/^\/+/, '').toLowerCase();
 }
@@ -69,19 +81,26 @@ function parseModelPaintStructure(xmlText, modelPath) {
     const name = nameM ? nameM[1].trim() : null;
 
     let paintSlots = null;
+    let rawPaintCodes = null;
     if (body.includes('paint_color') || body.includes('mmu_segmentation')) {
       const slots = [];
+      const rawCodes = [];
       const triRegex = /<triangle\b([^>]*)\/?>/gi;
       let triM;
       let hasAnyPaint = false;
       while ((triM = triRegex.exec(body)) !== null) {
         const tAttrs = triM[1];
         const pcM = tAttrs.match(/\b(?:paint_color|mmu_segmentation)=["']([^"']+)["']/i);
-        const slot = pcM ? decodePaintColorSlot(pcM[1]) : null;
+        const rawCode = pcM ? pcM[1].trim() : null;
+        const slot = rawCode ? decodePaintColorSlot(rawCode) : null;
         if (slot) hasAnyPaint = true;
         slots.push(slot);
+        rawCodes.push(rawCode || null);
       }
-      if (hasAnyPaint) paintSlots = slots;
+      if (hasAnyPaint) {
+        paintSlots = slots;
+        rawPaintCodes = rawCodes;
+      }
     }
 
     const components = [];
@@ -100,7 +119,7 @@ function parseModelPaintStructure(xmlText, modelPath) {
       }
     }
 
-    objectsById.set(id, { id, name, paintSlots, components });
+    objectsById.set(id, { id, name, paintSlots, rawPaintCodes, components });
   }
 
   const buildMatch = xmlText.match(/<build\b[^>]*>([\s\S]*?)<\/build>/i);
@@ -138,7 +157,10 @@ function extractPaintMapsFromModels(files) {
 
     for (const objData of parsed.objectsById.values()) {
       if (objData.name && objData.paintSlots) {
-        paintByObjectName.set(objData.name, objData.paintSlots);
+        paintByObjectName.set(objData.name, {
+          paintSlots: objData.paintSlots,
+          rawPaintCodes: objData.rawPaintCodes,
+        });
       }
     }
   }
@@ -160,7 +182,11 @@ function extractPaintMapsFromModels(files) {
       }
     } else {
       // Leaf mesh object (push null if unpainted so mesh indices stay aligned)
-      outList.push(objData.paintSlots);
+      outList.push(
+        objData.paintSlots
+          ? { paintSlots: objData.paintSlots, rawPaintCodes: objData.rawPaintCodes }
+          : null
+      );
     }
   }
 
@@ -251,6 +277,9 @@ export function resolveMulticolorMaterials(rootGroup, objects, metadata) {
         ? Math.floor(geom.index.count / 3)
         : Math.floor((geom.getAttribute('position')?.count || 0) / 3);
 
+      const partExtruder = objSettings?.parts?.[meshIdx]?.extruder || baseExtruder;
+      mesh.userData.baseExtruder = partExtruder;
+
       // 1. Check if ThreeMFLoader already gave it vertexColors (3MF <colorgroup>)
       const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
       if (mat && mat.vertexColors && geom.getAttribute('color')) {
@@ -258,14 +287,15 @@ export function resolveMulticolorMaterials(rootGroup, objects, metadata) {
       }
 
       // 2. Check per-triangle paint_color / mmu_segmentation (exact build-item mesh match first)
-      const structuralSlots = buildMeshPaints?.[meshIdx];
-      const namedSlots = paintByObjectName.get(mesh.name) || paintByObjectName.get(obj.name);
-      const triSlots =
-        (structuralSlots && structuralSlots.length === triCount ? structuralSlots : null) ||
-        (namedSlots && namedSlots.length === triCount ? namedSlots : null);
+      const structuralEntry = buildMeshPaints?.[meshIdx];
+      const namedEntry = paintByObjectName.get(mesh.name) || paintByObjectName.get(obj.name);
+      const matchedEntry =
+        (structuralEntry && structuralEntry.paintSlots.length === triCount ? structuralEntry : null) ||
+        (namedEntry && namedEntry.paintSlots.length === triCount ? namedEntry : null);
 
-      if (triSlots && filaments.length > 0) {
-        applyTriangleSlotColors(mesh, triSlots, baseExtruder, filaments);
+      if (matchedEntry && filaments.length > 0) {
+        mesh.userData.rawPaintCodes = matchedEntry.rawPaintCodes;
+        applyTriangleSlotColors(mesh, matchedEntry.paintSlots, partExtruder, filaments);
         obj.isMulticolor = true;
         return;
       }
@@ -275,7 +305,6 @@ export function resolveMulticolorMaterials(rootGroup, objects, metadata) {
         mat && mat.color && mat.color.getHexString().toLowerCase() !== 'ffffff';
 
       if (!hasExplicit3MFColor && filaments.length > 0) {
-        const partExtruder = objSettings?.parts?.[meshIdx]?.extruder || baseExtruder;
         const fil = filaments[partExtruder - 1] || filaments[0];
         if (fil) {
           if (mat && mat.dispose) mat.dispose();

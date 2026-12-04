@@ -6,7 +6,8 @@ import { exportObjectToBinarySTL, exportObjectToAsciiSTL } from '../js/stlExport
 import { sanitizeFileName, resolveUniqueStlName, bundleObjectsToZip } from '../js/zipBundler.js';
 import { createSample3MFBuffer } from '../js/sampleGenerator.js';
 import { extract3MFMetadata, serializeMetadataToJson, serializeMetadataToXml } from '../js/metadataExtractor.js';
-import { decodePaintColorSlot, resolveMulticolorMaterials } from '../js/colorResolver.js';
+import { decodePaintColorSlot, encodeSlotToPaintColor, resolveMulticolorMaterials } from '../js/colorResolver.js';
+import { mergeObjectsTo3MF } from '../js/threemfMerger.js';
 
 test('exportObjectToBinarySTL produces valid 84 + 50*N binary STL and preserves intact coordinates', () => {
   const geom = new THREE.BoxGeometry(10, 20, 30);
@@ -244,4 +245,64 @@ test('serializeMetadataToJson and serializeMetadataToXml export complete tree wi
   assert.ok(xml.includes('file="sample &amp; test.3mf"'));
   assert.ok(xml.includes('<group id="sec-summary" label="tr:meta.sec.summary"'));
   assert.ok(xml.includes('</threemf_metadata>'));
+});
+
+test('mergeObjectsTo3MF merges multiple painted/extruder parts into 1 single object preserving paint_color', async () => {
+  assert.equal(encodeSlotToPaintColor(1), '4');
+  assert.equal(encodeSlotToPaintColor(2), '8');
+  assert.equal(encodeSlotToPaintColor(3), '0C');
+  assert.equal(encodeSlotToPaintColor(4), '1C');
+
+  const g1 = new THREE.BufferGeometry();
+  g1.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0,  1, 0, 0,  0, 1, 0,
+    1, 0, 0,  1, 1, 0,  0, 1, 0,
+  ], 3));
+  const m1 = new THREE.Mesh(g1);
+  m1.userData.rawPaintCodes = ['1C', '8'];
+  m1.userData.baseExtruder = 1;
+
+  const g2 = new THREE.BufferGeometry();
+  g2.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 2,  1, 0, 2,  0, 1, 2,
+  ], 3));
+  const m2 = new THREE.Mesh(g2);
+  m2.position.set(10, 0, 0);
+  m2.userData.baseExtruder = 3; // solid part on Extruder 3 -> should encode as paint_color="0C"
+
+  const rootGroup = new THREE.Group();
+  const assemblyGroup = new THREE.Group();
+  assemblyGroup.add(m1, m2);
+  rootGroup.add(assemblyGroup);
+
+  const zipBytes = await mergeObjectsTo3MF(
+    [{ name: 'Montagem_41', exportName: 'Jesus_Chaveiro', object3D: assemblyGroup }],
+    {
+      rootGroup,
+      unitScale: 1,
+      mergedName: 'Jesus_Chaveiro',
+      metadata: {
+        filaments: [
+          { slot: 1, color: '#E10600', type: 'PLA', vendor: 'Anycubic' },
+          { slot: 2, color: '#F6F1ED', type: 'PLA', vendor: 'Anycubic' },
+          { slot: 3, color: '#7C4D3A', type: 'PLA', vendor: 'Anycubic' },
+          { slot: 4, color: '#F7C494', type: 'PLA', vendor: 'Anycubic' },
+        ],
+      },
+    }
+  );
+
+  const files = unzipSync(zipBytes);
+  assert.ok(files['3D/3dmodel.model']);
+  assert.ok(files['Metadata/model_settings.config']);
+  assert.ok(files['Metadata/project_settings.config']);
+
+  const modelXml = strFromU8(files['3D/3dmodel.model']);
+  const objectMatches = modelXml.match(/<object\b/g) || [];
+  const itemMatches = modelXml.match(/<item\b/g) || [];
+  assert.equal(objectMatches.length, 1, 'Merged 3MF must contain exactly 1 <object>');
+  assert.equal(itemMatches.length, 1, 'Merged 3MF must contain exactly 1 <item>');
+  assert.ok(modelXml.includes('paint_color="1C"'));
+  assert.ok(modelXml.includes('paint_color="8"'));
+  assert.ok(modelXml.includes('paint_color="0C"'));
 });
