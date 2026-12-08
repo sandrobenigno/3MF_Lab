@@ -388,7 +388,7 @@ async function load3MFArrayBuffer(arrayBuffer, fileName, { alreadyShowingOverlay
     metadataTree.setSearchQuery('');
     metadataTree.setData(parsed.metadata?.tree || []);
 
-    viewport.setModel(parsed.rootGroup, parsed.unitScale);
+    viewport.setModel(parsed.rootGroup, parsed.unitScale, parsed.metadata?.bed || null);
     dom.emptyDropzone.classList.add('hidden');
     dom.viewportHud.classList.remove('hidden');
     dom.hudFilename.textContent = fileName;

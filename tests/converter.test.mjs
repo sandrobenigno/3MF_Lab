@@ -306,3 +306,24 @@ test('mergeObjectsTo3MF merges multiple painted/extruder parts into 1 single obj
   assert.ok(modelXml.includes('paint_color="8"'));
   assert.ok(modelXml.includes('paint_color="0C"'));
 });
+
+test('extract3MFMetadata parses printable_area bed bounds and multi-plate count', () => {
+  const zipBytes = zipSync({
+    '3D/3dmodel.model': strToU8('<model unit="millimeter"><resources/><build/></model>'),
+    'Metadata/project_settings.config': strToU8(JSON.stringify({
+      printable_area: ['0x0', '260x0', '260x260', '0x260'],
+    })),
+    'Metadata/plate_1.json': strToU8('{}'),
+    'Metadata/plate_2.json': strToU8('{}'),
+  });
+
+  const meta = extract3MFMetadata(zipBytes.buffer, 'multiplate.3mf');
+  assert.equal(meta.bed.minX, 0);
+  assert.equal(meta.bed.maxX, 260);
+  assert.equal(meta.bed.minY, 0);
+  assert.equal(meta.bed.maxY, 260);
+  assert.equal(meta.bed.width, 260);
+  assert.equal(meta.bed.depth, 260);
+  assert.equal(meta.bed.hasExplicitArea, true);
+  assert.equal(meta.bed.plateCount, 2);
+});

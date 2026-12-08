@@ -65,13 +65,111 @@ export class Viewport3D {
   }
 
   _setupStageHelpers() {
-    this.gridHelper = new THREE.GridHelper(220, 22, 0x627c9c, 0x3b4d63);
-    this.gridHelper.position.y = 0;
-    this.scene.add(this.gridHelper);
+    this.buildPlateGroup = new THREE.Group();
+    this.scene.add(this.buildPlateGroup);
 
     this.axesHelper = new THREE.AxesHelper(35);
     this.axesHelper.position.set(0, 0.05, 0);
     this.scene.add(this.axesHelper);
+
+    this.updateBuildPlate({
+      minX: -110,
+      maxX: 110,
+      minY: -110,
+      maxY: 110,
+      width: 220,
+      depth: 220,
+      plateCount: 1,
+    });
+  }
+
+  _clearBuildPlate() {
+    while (this.buildPlateGroup.children.length > 0) {
+      const child = this.buildPlateGroup.children[0];
+      child.traverse((n) => {
+        n.geometry?.dispose();
+        n.material?.dispose();
+      });
+      this.buildPlateGroup.remove(child);
+    }
+  }
+
+  _createPlateGridLines(minX, maxX, minY, maxY, isPrimary = true) {
+    const group = new THREE.Group();
+    const minorPositions = [];
+    const majorPositions = [];
+    const borderPositions = [];
+
+    const zStart = -maxY;
+    const zEnd = -minY;
+
+    // Vertical lines (along X)
+    const startX = Math.ceil(minX / 10) * 10;
+    for (let x = startX; x <= maxX; x += 10) {
+      const target = Math.abs(x % 50) < 0.01 ? majorPositions : minorPositions;
+      target.push(x, 0, zStart, x, 0, zEnd);
+    }
+
+    // Horizontal lines (along Y -> -Z in Three.js)
+    const startY = Math.ceil(minY / 10) * 10;
+    for (let y = startY; y <= maxY; y += 10) {
+      const z = -y;
+      const target = Math.abs(y % 50) < 0.01 ? majorPositions : minorPositions;
+      target.push(minX, 0, z, maxX, 0, z);
+    }
+
+    // Outer perimeter border
+    borderPositions.push(
+      minX, 0.02, zStart,  maxX, 0.02, zStart,
+      maxX, 0.02, zStart,  maxX, 0.02, zEnd,
+      maxX, 0.02, zEnd,    minX, 0.02, zEnd,
+      minX, 0.02, zEnd,    minX, 0.02, zStart
+    );
+
+    const addLines = (coords, colorHex, opacity = 1) => {
+      if (coords.length === 0) return;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: opacity < 1,
+        opacity,
+      });
+      group.add(new THREE.LineSegments(geom, mat));
+    };
+
+    const alpha = isPrimary ? 1 : 0.45;
+    addLines(minorPositions, 0x3b4d63, alpha);
+    addLines(majorPositions, 0x5c7799, alpha);
+    addLines(borderPositions, isPrimary ? 0x86a6cc : 0x587190, alpha);
+
+    return group;
+  }
+
+  updateBuildPlate(bed) {
+    this._clearBuildPlate();
+    if (!bed) return;
+
+    const { minX, maxX, minY, maxY, width, depth, plateCount = 1 } = bed;
+    const count = Math.max(1, Math.min(plateCount, 12));
+    const pitchX = width * 1.2;
+    const pitchY = depth * 1.2;
+    const cols = Math.max(1, Math.ceil(Math.sqrt(count)));
+
+    for (let i = 0; i < count; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const dx = col * pitchX;
+      const dy = -row * pitchY;
+      const plate = this._createPlateGridLines(
+        minX + dx,
+        maxX + dx,
+        minY + dy,
+        maxY + dy,
+        i === 0
+      );
+      this.buildPlateGroup.add(plate);
+    }
   }
 
   _bindEvents() {
@@ -154,8 +252,12 @@ export class Viewport3D {
     }
   }
 
-  setModel(rootGroup, unitScale = 1) {
+  setModel(rootGroup, unitScale = 1, bed = null) {
     this.clearModel();
+
+    if (bed) {
+      this.updateBuildPlate(bed);
+    }
 
     this.rootGroup = rootGroup;
     this.unitScale = unitScale;
@@ -202,7 +304,7 @@ export class Viewport3D {
   }
 
   setGridVisible(visible) {
-    this.gridHelper.visible = visible;
+    this.buildPlateGroup.visible = visible;
     this.axesHelper.visible = visible;
   }
 

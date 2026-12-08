@@ -210,6 +210,50 @@ function parseModelSettingsXml(xmlText) {
   };
 }
 
+function parsePrintableArea(rawArea) {
+  const pts = Array.isArray(rawArea)
+    ? rawArea
+    : typeof rawArea === 'string'
+      ? rawArea.split(',').map((s) => s.trim())
+      : [];
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const pt of pts) {
+    const m = String(pt).match(/(-?\d+(?:\.\d+)?)\s*x\s*(-?\d+(?:\.\d+)?)/i);
+    if (!m) continue;
+    const x = Number(m[1]);
+    const y = Number(m[2]);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+
+  if (Number.isFinite(minX) && maxX > minX && maxY > minY) {
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      width: maxX - minX,
+      depth: maxY - minY,
+      hasExplicitArea: true,
+    };
+  }
+
+  return {
+    minX: -110,
+    maxX: 110,
+    minY: -110,
+    maxY: 110,
+    width: 220,
+    depth: 220,
+    hasExplicitArea: false,
+  };
+}
+
 /**
  * Extracts all print, slicer, filament, and package metadata from a .3mf ArrayBuffer.
  */
@@ -290,9 +334,21 @@ export function extract3MFMetadata(arrayBuffer, fileName = 'model.3mf') {
 
   // model_settings.config (XML)
   const modelSettingsKey = fileEntries.find((f) => f.path.toLowerCase() === 'metadata/model_settings.config')?.path;
+  let modelSettingsPlateCount = 0;
   if (modelSettingsKey) {
-    modelSettings = parseModelSettingsXml(strFromU8(files[modelSettingsKey]));
+    const msXml = strFromU8(files[modelSettingsKey]);
+    modelSettings = parseModelSettingsXml(msXml);
+    modelSettingsPlateCount = (msXml.match(/<plate\b/gi) || []).length;
   }
+
+  // Detect plate_*.json files (present even before slicing)
+  const plateJsonCount = fileEntries.filter((f) =>
+    /^metadata\/plate_\d+\.json$/i.test(f.path)
+  ).length;
+
+  const bedBounds = parsePrintableArea(projectParams.printable_area);
+  const detectedPlateCount = Math.max(1, sliceInfo.plates.length, plateJsonCount, modelSettingsPlateCount);
+  const bed = { ...bedBounds, plateCount: detectedPlateCount };
 
   // Build unified filament palette (1-based extruder index -> { id, color, type, vendor, usedG, usedM })
   const paletteColors = Array.isArray(projectParams.filament_colour) ? projectParams.filament_colour : [];
@@ -343,7 +399,8 @@ export function extract3MFMetadata(arrayBuffer, fileName = 'model.3mf') {
     fileName,
     slicer: detectedSlicer,
     unit,
-    plateCount: sliceInfo.plates.length,
+    plateCount: detectedPlateCount,
+    bedSize: `${bed.width} × ${bed.depth} mm`,
     estimatedTime: totalPredSec > 0 ? formatDuration(totalPredSec) : null,
     totalWeightG: totalWeightG > 0 ? `${totalWeightG.toFixed(2)} g` : null,
     layerHeight: projectParams.layer_height ? `${projectParams.layer_height} mm` : null,
@@ -369,6 +426,7 @@ export function extract3MFMetadata(arrayBuffer, fileName = 'model.3mf') {
     unit,
     unitScale: UNIT_TO_MM[unit] ?? 1,
     slicer: detectedSlicer,
+    bed,
     summary,
     modelMetadata,
     filaments,
