@@ -26,6 +26,7 @@ export class Viewport3D {
 
     this._setupLights();
     this._setupStageHelpers();
+    this._setupReliefPipeline();
 
     this.displayGroup = new THREE.Group();
     this.scene.add(this.displayGroup);
@@ -172,6 +173,105 @@ export class Viewport3D {
     }
   }
 
+  _setupReliefPipeline() {
+    this._reliefTarget = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: true,
+    });
+
+    this._reliefNormalMat = new THREE.ShaderMaterial({
+      vertexShader: `
+        varying vec3 vViewNormal;
+        varying float vViewZ;
+        void main() {
+          vViewNormal = normalize(normalMatrix * normal);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewZ = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vViewNormal;
+        varying float vViewZ;
+        void main() {
+          gl_FragColor = vec4(normalize(vViewNormal), vViewZ);
+        }
+      `,
+    });
+
+    this._reliefCompositeMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      depthTest: true,
+      depthWrite: true,
+      uniforms: {
+        tNormalDepth: { value: this._reliefTarget.texture },
+        uTexelSize: { value: new THREE.Vector2(1, 1) },
+        uProj22: { value: -1.0 },
+        uProj23: { value: -0.1 },
+      },
+      vertexShader: `
+        out vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D tNormalDepth;
+        uniform vec2 uTexelSize;
+        uniform float uProj22;
+        uniform float uProj23;
+        in vec2 vUv;
+        out vec4 outColor;
+
+        vec4 sampleSafe(vec2 offset, vec4 center) {
+          vec4 s = texture(tNormalDepth, vUv + offset * uTexelSize);
+          if (s.a <= 0.0) return center;
+          float relDiff = abs(s.a - center.a) / max(center.a, 1.0);
+          return relDiff > 0.035 ? center : s;
+        }
+
+        void main() {
+          vec4 center = texture(tNormalDepth, vUv);
+          if (center.a <= 0.0) discard;
+
+          vec3 n = normalize(center.rgb);
+          vec4 nL = sampleSafe(vec2(-1.5, 0.0), center);
+          vec4 nR = sampleSafe(vec2( 1.5, 0.0), center);
+          vec4 nB = sampleSafe(vec2( 0.0,-1.5), center);
+          vec4 nT = sampleSafe(vec2( 0.0, 1.5), center);
+
+          // Screen-space mean curvature (convexity > 0, concavity < 0)
+          float curvature = ((nR.x - nL.x) + (nT.y - nB.y)) * 0.5;
+          float c = clamp(curvature * 2.2, -1.0, 1.0);
+
+          // View-aligned studio directional lighting + Radiance Scaling (Vergne et al.)
+          vec3 lightDir = normalize(vec3(0.42, 0.72, 0.55));
+          float lambert = clamp(dot(n, lightDir), 0.14, 1.0);
+          float rim = pow(1.0 - max(n.z, 0.0), 2.5) * 0.12;
+
+          float scaled = lambert * (1.0 + c * 0.82) + max(c, 0.0) * 0.18 + rim;
+          vec3 clay = vec3(0.81, 0.84, 0.89);
+          vec3 color = clamp(clay * scaled, 0.0, 1.0);
+
+          // Output sRGB-approx + hardware depth so grid/axes/selection box occlude properly
+          float ndcZ = (uProj22 * (-center.a) + uProj23) / center.a;
+          gl_FragDepth = clamp(ndcZ * 0.5 + 0.5, 0.0, 1.0);
+          outColor = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
+        }
+      `,
+    });
+
+    this._reliefQuadScene = new THREE.Scene();
+    this._reliefQuadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._reliefCompositeMat);
+    quad.frustumCulled = false;
+    this._reliefQuadScene.add(quad);
+  }
+
   _bindEvents() {
     this._resizeObserver = new ResizeObserver(() => this._handleResize());
     this._resizeObserver.observe(this.container);
@@ -199,12 +299,63 @@ export class Viewport3D {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+
+    if (this._reliefTarget) {
+      const dpr = this.renderer.getPixelRatio();
+      const rtW = Math.max(1, Math.floor(width * dpr));
+      const rtH = Math.max(1, Math.floor(height * dpr));
+      this._reliefTarget.setSize(rtW, rtH);
+      this._reliefCompositeMat.uniforms.uTexelSize.value.set(1 / rtW, 1 / rtH);
+    }
   }
 
   _animate() {
     this._rafId = requestAnimationFrame(() => this._animate());
     this.controls.update();
+
+    if (this.shadingMode === 'relief' && this.rootGroup) {
+      this._renderReliefFrame();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  _renderReliefFrame() {
+    const prevGrid = this.buildPlateGroup.visible;
+    const prevAxes = this.axesHelper.visible;
+    const prevBox = this.selectionBox ? this.selectionBox.visible : false;
+
+    // Pass 1: Render view-space normals + linear depth of 3D model into offscreen target
+    this.buildPlateGroup.visible = false;
+    this.axesHelper.visible = false;
+    if (this.selectionBox) this.selectionBox.visible = false;
+
+    this.scene.overrideMaterial = this._reliefNormalMat;
+    this.renderer.setRenderTarget(this._reliefTarget);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    this.scene.overrideMaterial = null;
+
+    this.buildPlateGroup.visible = prevGrid;
+    this.axesHelper.visible = prevAxes;
+    if (this.selectionBox) this.selectionBox.visible = prevBox;
+
+    // Pass 2: Render stage helpers (grid/axes/selectionBox) to screen, then composite Radiance Scaling
+    this.displayGroup.visible = false;
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.displayGroup.visible = true;
+
+    const p = this.camera.projectionMatrix.elements;
+    this._reliefCompositeMat.uniforms.uProj22.value = p[10];
+    this._reliefCompositeMat.uniforms.uProj23.value = p[14];
+
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = false;
+    this.renderer.render(this._reliefQuadScene, this._reliefQuadCamera);
+    this.renderer.autoClear = prevAutoClear;
   }
 
   _getPointerNDC(event) {
@@ -316,7 +467,7 @@ export class Viewport3D {
       if (!node.isMesh) return;
       const orig = this.originalMaterials.get(node);
 
-      if (mode === 'original') {
+      if (mode === 'original' || mode === 'relief') {
         node.material = orig;
       } else if (mode === 'solid') {
         node.material = new THREE.MeshStandardMaterial({
