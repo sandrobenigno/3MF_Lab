@@ -1,54 +1,29 @@
 # 3MF Lab
 
-**Inspetor 3MF & Conversor STL Web** — 100% client-side (HTML, CSS e JavaScript puros, sem etapa de build), com visual inspirado nas antigas workstations **OSF/Motif & Silicon Graphics (SGI)**.
+Visualize modelos `.3mf` em 3D, consulte dados de impressão, extraia peças para `.stl` e simplifique montagens multicor direto no navegador — sem instalar nada.
 
-🔗 **Acesse online (GitHub Pages):** https://sandrobenigno.github.io/3MF_Lab/  
-📦 **Repositório:** https://github.com/sandrobenigno/3MF_Lab
-
----
-
-## Principais Recursos
-
-- **Visualizador WebGL (Three.js)**:
-  - Seleção bidirecional por raycasting (clique no 3D ou na lista lateral).
-  - Modos de visualização: **Original** (com suporte real a modelos multicor), **Sólido**, **Wireframe** e **Raio-X**.
-  - Presets de câmera (**Iso**, **Topo**, **Frente**, **Direita**, **Enquadrar**) e grade da mesa de impressão.
-- **Suporte Multicor Real (Bambu Studio / OrcaSlicer / PrusaSlicer / Anycubic Slicer Next)**:
-  - Preserva `<basematerials>` e `<colorgroup>` padrão do 3MF.
-  - Decodifica pintura por triângulo (`paint_color` / `mmu_segmentation`, incluindo múltiplos slots AMS e triângulos subdivididos) e atribuições por extrusora (`Metadata/model_settings.config`).
-- **Inspetor de Metadados em Árvore (Lateral Esquerda Recolhível)**:
-  - Extrai metadados core do 3MF, resumo de impressão (tempo estimado, peso, camadas, bico), paleta de filamentos/AMS, placas (*plates*), parâmetros proprietários do slicer organizados por categoria e lista de arquivos internos do pacote.
-  - Busca com auto-expansão e exportação da árvore completa em **JSON** e **XML**.
-- **Extração & Exportação STL na Íntegra**:
-  - Lista lateral de objetos com renomeação individual, filtro, visibilidade, foco de câmera, download individual `.stl` e empacotamento em `.zip` via `fflate` (**STL Binário** ou **ASCII**), preservando coordenadas, escala (`mm`) e orientação originais.
-- **Detecção de Montagens & Merge para `.3MF` Pintado**:
-  - Identifica automaticamente montagens multi-componentes (`MONTAGEM (N)`) e permite mesclá-las em um único objeto leve dentro de um novo `.3mf`, mantendo integralmente a pintura `paint_color` e as configurações de filamento para facilitar clonagem no slicer.
-- **Interface Bilíngue**: **PT-BR** (padrão) e **EN** em tempo real.
-- **Processamento 100% Local**: nenhum arquivo é enviado para servidores externos; funciona também offline com dependências em `vendor/`.
+🔗 **Acesse Online:** https://sandrobenigno.github.io/3MF_Lab/
 
 ---
 
-## Como Rodar Localmente
+## O que você pode fazer
 
-Como o projeto utiliza ES Modules (`importmap`), sirva a pasta raiz com qualquer servidor HTTP estático:
+- **Visualizar modelos 3D com fidelidade**:
+  - Gire, aproxime e clique diretamente nas peças no visualizador 3D ou na lista lateral.
+  - Alterne entre os modos **Original** (com suporte a modelos multicor), **Sólido**, **Wireframe** e **Raio-X**, além de vistas rápidas de câmera (**Iso**, **Topo**, **Frente**, **Direita**).
+- **Consultar todos os dados de impressão**:
+  - Veja tempo estimado, peso, filamentos e cores, placas, informações do projeto e configurações do fatiador organizadas em uma árvore fácil de buscar (com painel recolhível para liberar mais tela).
+  - Exporte os dados da árvore em **JSON** ou **XML** quando quiser compartilhar ou guardar.
+- **Extrair e baixar peças em STL**:
+  - Renomeie, filtre, mostre ou oculte cada objeto individualmente.
+  - Baixe uma peça avulsa em `.stl` ou selecione várias para baixar tudo de uma vez em um arquivo `.zip` (**STL Binário** ou **ASCII**), preservando dimensões em milímetros e posições originais.
+- **Mesclar montagens multicor**:
+  - O **3MF Lab** identifica automaticamente montagens com múltiplas partes e permite mesclá-las em um único objeto leve dentro de um novo `.3mf`, mantendo toda a pintura original intacta para facilitar a clonagem no seu fatiador.
+- **Idioma**: interface disponível em **Português (PT-BR)** e **Inglês (EN)**.
 
-```bash
-# Exemplo com Python
-python -m http.server 4173
+## Privacidade
 
-# Ou com Node
-npx serve .
-```
-
-Depois acesse `http://localhost:4173` no navegador.
-
-## Testes Automatizados
-
-```bash
-npm test
-# ou
-node --test tests/converter.test.mjs
-```
+Seus arquivos **não são enviados para nenhum servidor**. Todo o processamento acontece localmente no seu navegador.
 
 ---
 
